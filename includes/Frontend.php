@@ -21,7 +21,8 @@ class Frontend {
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue' ) );
 		// Print templates + banner near the end of the body, before footer scripts.
 		add_action( 'wp_footer', array( $this, 'render' ), 20 );
-		// A re-open link site owners can drop in a footer/menu instead of a dock.
+		// A re-open link site owners can drop in a footer/menu instead of the
+		// built-in icon/footer trigger.
 		add_shortcode( 'rocoo_cookie_settings', array( $this, 'shortcode' ) );
 		// Opt banner.js out of page-optimizer deferral (WP Rocket, LiteSpeed,
 		// Cloudflare Rocket Loader). Delaying it hides the banner until first
@@ -150,6 +151,14 @@ class Frontend {
 				'gpcScope'    => array_values( Modes::gpc_scope( $settings ) ),
 				'blockLevel'  => Modes::block_level( $settings ),
 				'isAdmin'     => current_user_can( 'manage_options' ),
+				/**
+				 * Filter where the footer re-open link is moved to. The last element
+				 * matching this selector receives it; with no match it stays at the
+				 * end of <body>.
+				 *
+				 * @param string $selector CSS selector.
+				 */
+				'footerTarget' => (string) apply_filters( 'rocoo_footer_target', 'footer, [role="contentinfo"], #footer-outer, .site-footer' ),
 				'cats'       => $cats,
 			)
 		);
@@ -252,5 +261,30 @@ class Frontend {
 			</div>
 		</div>
 		<?php
+		$this->render_reopen( $settings );
+	}
+
+	/**
+	 * The built-in re-open trigger: a floating icon or a footer link. The icon is
+	 * printed hidden and revealed by banner.js from the consent cookie, so cached
+	 * pages stay correct.
+	 *
+	 * @param array $settings Settings.
+	 */
+	private function render_reopen( $settings ) {
+		$label = $settings['handle_label'];
+		if ( 'icon' === $settings['reopen_trigger'] ) :
+			?>
+			<button type="button" id="rocoo-reopen" class="rocoo-reopen rocoo-reopen--icon" data-rocoo-open aria-label="<?php echo esc_attr( $label ); ?>" title="<?php echo esc_attr( $label ); ?>" hidden>
+				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M21.6 11.2a.9.9 0 0 0-.98-.7 2.6 2.6 0 0 1-2.86-2.27.9.9 0 0 0-.73-.79 2.6 2.6 0 0 1-2.08-2.98.9.9 0 0 0-.86-1.04A9.4 9.4 0 1 0 21.6 11.2ZM12 19.6A7.6 7.6 0 0 1 11.33 4.43a4.4 4.4 0 0 0 2.9 3.94 4.4 4.4 0 0 0 3.98 3.82A7.6 7.6 0 0 1 12 19.6Z"/><circle fill="currentColor" cx="8.6" cy="9.4" r="1.3"/><circle fill="currentColor" cx="9.4" cy="14.6" r="1.3"/><circle fill="currentColor" cx="14.6" cy="15" r="1.3"/></svg>
+			</button>
+			<?php
+		elseif ( 'footer' === $settings['reopen_trigger'] ) :
+			?>
+			<div id="rocoo-reopen" class="rocoo-reopen rocoo-reopen--footer">
+				<button type="button" class="rocoo-open" data-rocoo-open><?php echo esc_html( $label ); ?></button>
+			</div>
+			<?php
+		endif;
 	}
 }

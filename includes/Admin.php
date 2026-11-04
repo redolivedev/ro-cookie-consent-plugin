@@ -852,7 +852,18 @@ class Admin {
 							<th scope="row"><label for="rocoo-handle-label"><?php esc_html_e( 'Re-open link label', 'red-olive-cookie-opt-out' ); ?></label></th>
 							<td>
 								<input type="text" id="rocoo-handle-label" name="rocoo[handle_label]" value="<?php echo esc_attr( $s['handle_label'] ); ?>" />
-								<p class="description"><?php esc_html_e( 'The bar goes away once a visitor chooses; nothing stays docked on screen. To let visitors change their choice later, add the [rocoo_cookie_settings] shortcode anywhere, or give a footer/menu link the class "rocoo-open". This sets the shortcode link text.', 'red-olive-cookie-opt-out' ); ?></p>
+								<p class="description"><?php esc_html_e( 'Text for the re-open link: the footer link and the floating icon\'s tooltip below, and the [rocoo_cookie_settings] shortcode.', 'red-olive-cookie-opt-out' ); ?></p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><?php esc_html_e( 'Re-open trigger', 'red-olive-cookie-opt-out' ); ?></th>
+							<td>
+								<label><input type="radio" name="rocoo[reopen_trigger]" value="none" <?php checked( $s['reopen_trigger'], 'none' ); ?> /> <?php esc_html_e( 'None', 'red-olive-cookie-opt-out' ); ?></label>
+								&nbsp;&nbsp;
+								<label><input type="radio" name="rocoo[reopen_trigger]" value="icon" <?php checked( $s['reopen_trigger'], 'icon' ); ?> /> <?php esc_html_e( 'Floating icon (lower left)', 'red-olive-cookie-opt-out' ); ?></label>
+								&nbsp;&nbsp;
+								<label><input type="radio" name="rocoo[reopen_trigger]" value="footer" <?php checked( $s['reopen_trigger'], 'footer' ); ?> /> <?php esc_html_e( 'Footer link', 'red-olive-cookie-opt-out' ); ?></label>
+								<p class="description"><?php esc_html_e( 'How visitors change their choice after the bar goes away. The icon is a small cookie button that appears in the lower-left corner once a choice is made. The footer link is a small text link placed at the very bottom of the theme\'s footer. With None, add the [rocoo_cookie_settings] shortcode anywhere, or give a footer/menu link the class "rocoo-open".', 'red-olive-cookie-opt-out' ); ?></p>
 							</td>
 						</tr>
 					</table>

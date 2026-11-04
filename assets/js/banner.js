@@ -143,8 +143,25 @@
 		}
 
 		/* ---------- UI ---------- */
-		function show() { root.hidden = false; }
-		function hide() { root.hidden = true; }
+		// Built-in re-open trigger (Appearance → Re-open trigger). The floating
+		// icon only shows while the bar is away so the two never overlap; the
+		// footer link is moved into the theme's footer so it inherits its colors.
+		var reopen = document.getElementById('rocoo-reopen');
+		var reopenIcon = !!(reopen && reopen.classList.contains('rocoo-reopen--icon'));
+		if (reopen && !reopenIcon && C.footerTarget) {
+			try {
+				var hosts = document.querySelectorAll(C.footerTarget);
+				if (hosts.length) { hosts[hosts.length - 1].appendChild(reopen); }
+			} catch (e) { /* bad selector from the filter: leave it at the end of <body> */ }
+		}
+		function show() {
+			root.hidden = false;
+			if (reopenIcon) { reopen.hidden = true; }
+		}
+		function hide() {
+			root.hidden = true;
+			if (reopenIcon) { reopen.hidden = false; }
+		}
 		function syncInputs(s) {
 			Array.prototype.forEach.call(root.querySelectorAll('input[data-cat]'), function (inp) {
 				inp.checked = !!s[inp.getAttribute('data-cat')];
@@ -159,6 +176,12 @@
 			if (f) { f.focus(); }
 		}
 		function closePanel() { if (panel) { panel.hidden = true; } }
+		// Re-opened after a choice was already made: dismissing shouldn't leave
+		// the bar up asking again.
+		function dismiss() {
+			closePanel();
+			if (hasChoice) { hide(); }
+		}
 
 		function save(newState) {
 			writeCookie({ v: C.version, mode: mode, ts: Date.now(), cats: newState });
@@ -183,6 +206,7 @@
 			catKeys.forEach(function (k) { if (state[k] && !newState[k]) { needReload = true; } });
 
 			state = newState;
+			hasChoice = true;
 			closePanel();
 			hide();
 
@@ -222,11 +246,21 @@
 		// menu link given class "rocoo-open" or attribute data-rocoo-open.
 		document.addEventListener('click', function (e) {
 			var opener = e.target.closest('[data-rocoo-open], .rocoo-open');
-			if (opener) { e.preventDefault(); openPanel(); }
+			if (!opener) { return; }
+			e.preventDefault();
+			// A second click on the trigger closes what it opened.
+			if (!root.hidden && panel && !panel.hidden) {
+				dismiss();
+			} else {
+				openPanel();
+			}
 		});
 
 		document.addEventListener('keydown', function (e) {
-			if (e.key === 'Escape' && panel && !panel.hidden) { closePanel(); }
+			if (e.key === 'Escape' && panel && !panel.hidden) {
+				dismiss();
+				if (reopenIcon && !reopen.hidden) { reopen.focus(); }
+			}
 		});
 
 		/* ---------- public API ---------- */
@@ -249,6 +283,6 @@
 		/* ---------- run ---------- */
 		apply(state);
 		syncInputs(state);
-		if (!hasChoice) { show(); }
+		if (hasChoice) { hide(); } else { show(); }
 	});
 })();

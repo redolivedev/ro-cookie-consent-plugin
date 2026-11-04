@@ -105,6 +105,7 @@ class Telemetry {
 				'log_enabled'     => (int) ! empty( $settings['log_enabled'] ),
 				'wc_enabled'      => (int) ! empty( $settings['wc_enabled'] ),
 				'wc_essential'    => (int) ! empty( $settings['wc_essential'] ),
+				'reopen_trigger'  => (string) ( $settings['reopen_trigger'] ?? '' ),
 			),
 		);
 	}

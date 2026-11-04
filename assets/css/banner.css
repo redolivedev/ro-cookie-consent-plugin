@@ -244,6 +244,51 @@
 	text-decoration: underline;
 }
 
+/* Built-in re-open trigger: floating icon (lower left). Deliberately small and
+   quiet; it sits under the banner's z-index and only shows once a choice is made. */
+.rocoo-reopen--icon {
+	position: fixed;
+	left: max(16px, env(safe-area-inset-left));
+	bottom: max(16px, env(safe-area-inset-bottom));
+	z-index: 2147483500;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	margin: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	appearance: none;
+	border: 0;
+	border-radius: 50%;
+	background: var(--rocoo-bg-solid, #131314);
+	color: var(--rocoo-text, #fff);
+	box-shadow: 0 2px 10px rgba(0, 0, 0, .22);
+	opacity: .7;
+	cursor: pointer;
+	transition: opacity .15s ease, transform .15s ease;
+}
+.rocoo-reopen--icon[hidden] { display: none; }
+.rocoo-reopen--icon:hover,
+.rocoo-reopen--icon:focus-visible { opacity: 1; transform: scale(1.06); }
+.rocoo-reopen--icon:focus-visible { outline: 2px solid var(--rocoo-accent, #ed1c24); outline-offset: 2px; }
+.rocoo-reopen--icon svg { display: block; width: 20px; height: 20px; }
+
+/* Built-in re-open trigger: footer link. Moved into the theme's footer by
+   banner.js, so it inherits that footer's text color on its own full-width line. */
+.rocoo-reopen--footer {
+	flex: 0 0 100%;
+	width: 100%;
+	clear: both;
+	padding: 10px 16px;
+	text-align: center;
+	font-size: 12px;
+	line-height: 1.4;
+}
+.rocoo-reopen--footer .rocoo-open { opacity: .75; }
+.rocoo-reopen--footer .rocoo-open:hover,
+.rocoo-reopen--footer .rocoo-open:focus-visible { opacity: 1; }
+
 @media (max-width: 600px) {
 	.rocoo-bar { gap: 12px; }
 	.rocoo-bar__actions { width: 100%; }
@@ -251,6 +296,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.rocoo-btn, .rocoo-switch, .rocoo-switch::after { transition: none; }
-	.rocoo-btn:hover { transform: none; }
+	.rocoo-btn, .rocoo-switch, .rocoo-switch::after, .rocoo-reopen--icon { transition: none; }
+	.rocoo-btn:hover, .rocoo-reopen--icon:hover, .rocoo-reopen--icon:focus-visible { transform: none; }
 }

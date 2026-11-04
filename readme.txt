@@ -4,7 +4,7 @@ Tags: cookies, consent, gdpr, ccpa, privacy, opt-out, gpc
 Requires at least: 5.6
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 1.6.1
+Stable tag: 1.7.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -34,8 +34,10 @@ Key features:
 * **Owner-selectable accent color** plus background/text colors, a background
   opacity (see-through) slider with auto-blur, custom text, and button labels —
   all in wp-admin.
-* **Goes away on save.** Once a visitor chooses, the bar disappears and nothing
-  stays docked on screen. Let them re-open preferences with the
+* **Goes away on save.** Once a visitor chooses, the bar disappears. Let them
+  change their choice later with a built-in re-open trigger (Appearance →
+  Re-open trigger: a small floating cookie icon in the lower-left corner, or a
+  small "Cookie settings" link at the very bottom of the footer), the
   `[rocoo_cookie_settings]` shortcode, or a footer/menu link with class
   `rocoo-open`.
 * **Proof-of-consent log** (optional) with CSV export.
@@ -71,6 +73,19 @@ React to consent:
 Filters: `rocoo_country`, `rocoo_should_render`, `rocoo_gated_blocks`.
 
 == Changelog ==
+
+= 1.7.0 =
+* New: **Re-open trigger** (Appearance tab) so visitors can change their choice
+  after the bar goes away. Choose **Floating icon** (a small, muted cookie button
+  in the lower-left corner, shown only once a choice is made) or **Footer link**
+  (a small "Cookie settings" link added at the very bottom of the theme's
+  footer, inheriting its colors). Defaults to **None**, so updating changes
+  nothing on existing sites until it's turned on.
+* Footer placement targets the last `footer`, `[role="contentinfo"]`,
+  `#footer-outer` (Salient) or `.site-footer` element; override with the
+  `rocoo_footer_target` filter. With no match it stays at the end of the page.
+* When preferences are re-opened by a visitor who already chose, Escape or a
+  second click on the trigger now closes everything instead of leaving the bar up.
 
 = 1.6.1 =
 * Change: fleet telemetry now checks in to Red Olive's public intake at

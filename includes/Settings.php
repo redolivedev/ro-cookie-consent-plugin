@@ -44,11 +44,15 @@ class Settings {
 			'save_label'      => __( 'Save preferences', 'red-olive-cookie-opt-out' ),
 			'privacy_url'     => '',
 
-			// Re-open label. The bar simply goes away once a choice is made; nothing
-			// stays docked on screen. Let visitors re-open preferences via the
+			// Re-open label. The bar goes away once a choice is made. Visitors can
+			// re-open preferences via the built-in trigger below, the
 			// [rocoo_cookie_settings] shortcode, a menu/footer link with class
 			// "rocoo-open", or window.roConsent.open(). This is that link's text.
 			'handle_label'    => __( 'Cookie settings', 'red-olive-cookie-opt-out' ),
+			// Built-in re-open trigger: none | icon (small floating button, lower
+			// left, shown once the bar is dismissed) | footer (a small text link at
+			// the very bottom of the page). Off by default so updates add nothing.
+			'reopen_trigger'  => 'none',
 
 			// US opt-out affordance.
 			'show_dns'        => 1,
@@ -213,7 +217,9 @@ class Settings {
 		$out['save_label']      = sanitize_text_field( $in['save_label'] ?? $d['save_label'] );
 		$out['privacy_url']     = esc_url_raw( $in['privacy_url'] ?? '' );
 
-		$out['handle_label'] = sanitize_text_field( $in['handle_label'] ?? $d['handle_label'] );
+		$out['handle_label']   = sanitize_text_field( $in['handle_label'] ?? $d['handle_label'] );
+		$trigger               = $in['reopen_trigger'] ?? 'none';
+		$out['reopen_trigger'] = in_array( $trigger, array( 'icon', 'footer' ), true ) ? $trigger : 'none';
 
 		$out['show_dns']  = empty( $in['show_dns'] ) ? 0 : 1;
 		$out['dns_label'] = sanitize_text_field( $in['dns_label'] ?? $d['dns_label'] );
