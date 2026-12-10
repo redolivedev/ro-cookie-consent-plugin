@@ -4,7 +4,7 @@ Tags: cookies, consent, gdpr, ccpa, privacy, opt-out, gpc
 Requires at least: 5.6
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 1.8.1
+Stable tag: 1.8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -75,6 +75,11 @@ React to consent:
 Filters: `rocoo_country`, `rocoo_should_render`, `rocoo_gated_blocks`.
 
 == Changelog ==
+
+= 1.8.2 =
+* Fix: on a visitor's first page (region lookup still running), opt-out visitors' first Google Analytics hit was sent without cookies. banner.js pushed a "denied" update before the lookup answered, and slow admin-ajax responses outlasted Google's 1.5 s wait. The head block now pushes the update itself as soon as the lookup answers (opt-out defaults, or denied so Google stops waiting), banner.js no longer pushes early, and the wait is 2.5 s (filter `rocoo_geo_wait_ms`).
+* Fix: returning visitors' stored choice was ignored by the Consent Mode default in <head> (the cookie holds the consent version as a string, the check compared it to a number), so every page started as denied until banner.js loaded, and Google tags could send page views cookieless even after Allow all. Broken since 1.8.0.
+* New: fast region endpoint `geo.php`, which loads only WordPress core (SHORTINIT, no plugins or theme) and answers from a CDN country header or the IPinfo database. The browser falls back to admin-ajax whenever it can't answer, can't be reached, or another plugin filters `rocoo_visitor_ip` / `rocoo_country`. Turn it off with the `rocoo_fast_geo` filter.
 
 = 1.8.1 =
 * New: **IPinfo Lite** as a country source, for sites without a CDN country

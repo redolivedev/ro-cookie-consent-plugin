@@ -25,3 +25,4 @@ if ( is_dir( $rocoo_dir ) ) {
 	rmdir( $rocoo_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 }
 delete_option( 'rocoo_ipinfo' );
+delete_option( 'rocoo_geo_fast' );

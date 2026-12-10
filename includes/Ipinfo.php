@@ -238,8 +238,23 @@ class Ipinfo {
 		if ( '' === $ip || ! self::available() || ! self::load_reader() ) {
 			return '';
 		}
+		return self::lookup_file( self::path(), $ip );
+	}
+
+	/**
+	 * Country for an IP from a given database file. Needs no WordPress beyond
+	 * plain PHP, so the fast endpoint (geo.php, SHORTINIT) can use it too.
+	 *
+	 * @param string $path Absolute path of the .mmdb file.
+	 * @param string $ip   IP address.
+	 * @return string Two-letter uppercase code, or ''.
+	 */
+	public static function lookup_file( $path, $ip ) {
+		if ( '' === $ip || '' === $path || ! is_readable( $path ) || ! self::load_reader() ) {
+			return '';
+		}
 		try {
-			$reader = new \MaxMind\Db\Reader( self::path() );
+			$reader = new \MaxMind\Db\Reader( $path );
 			$code   = self::code_from_record( $reader->get( $ip ) );
 			$reader->close();
 		} catch ( \Exception $e ) {

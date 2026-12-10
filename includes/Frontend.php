@@ -49,12 +49,19 @@ class Frontend {
 		if ( 'lookup' !== Geo::client_geo( $settings ) ) {
 			return;
 		}
-		$url = add_query_arg( 'action', Geo::AJAX_ACTION, admin_url( 'admin-ajax.php' ) );
+		$url  = add_query_arg( 'action', Geo::AJAX_ACTION, admin_url( 'admin-ajax.php' ) );
+		$fast = Geo::fast_url();
+		// Ask the fast endpoint (geo.php, no plugins loaded) first and fall
+		// back to admin-ajax when it can't answer, isn't reachable, or isn't
+		// set up. The promise resolves to {mode, gpc} or null; the Consent
+		// Mode block below and banner.js both wait on it.
 		echo "\n<!-- Red Olive Cookie Opt-Out: geo lookup -->\n";
 		echo '<script nowprocket data-no-optimize="1" data-cfasync="false">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static markup.
-		echo '(function(){if(document.cookie.match(/(?:^|; )' . esc_js( Geo::COOKIE ) . '=opt(in|out)(?:;|$)/)||!window.fetch){return;}';
-		echo 'window.rocooGeo=fetch(' . wp_json_encode( $url ) . ',{credentials:"same-origin",cache:"no-store"})';
-		echo '.then(function(r){return r.json();}).then(function(j){return j&&j.success?j.data:null;}).catch(function(){return null;});})();';
+		echo '(function(f,a){if(document.cookie.match(/(?:^|; )' . esc_js( Geo::COOKIE ) . '=opt(in|out)(?:;|$)/)||!window.fetch){return;}';
+		echo 'function g(u){return fetch(u,{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.ok?r.json():null;})';
+		echo '.then(function(j){return j&&j.success&&j.data&&(j.data.mode==="optin"||j.data.mode==="optout")?j.data:null;}).catch(function(){return null;});}';
+		echo 'window.rocooGeo=f?g(f).then(function(d){return d||g(a);}):g(a);';
+		echo '})(' . wp_json_encode( $fast ) . ',' . wp_json_encode( $url ) . ');';
 		echo "</script>\n";
 	}
 

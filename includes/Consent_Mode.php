@@ -66,6 +66,13 @@ class Consent_Mode {
 			'od'        => Modes::optout_defaults( $settings ),
 			'gpcScope'  => array_values( Modes::gpc_scope( $settings ) ),
 			'honorGpc'  => ! empty( $settings['honor_gpc'] ),
+			/**
+			 * How long (ms) Google's tags wait for the consent update on a
+			 * visitor's first page, while the region lookup is running.
+			 *
+			 * @param int $ms Default 2500.
+			 */
+			'wait'      => max( 500, min( 10000, (int) apply_filters( 'rocoo_geo_wait_ms', 2500 ) ) ),
 		);
 
 		$ids = array();
@@ -105,24 +112,35 @@ class Consent_Mode {
 	 * JS that sets the Consent Mode default from client-side state, in order:
 	 * a current stored choice; else the region (fixed, or the cached rocoo_geo
 	 * answer) with GPC applied; else everything denied while the geo lookup is
-	 * pending, with a longer wait_for_update so banner.js's update usually lands
-	 * before the first hit. Mirrors banner.js; keep them in step.
+	 * pending. In that last case it also waits on the lookup (window.rocooGeo,
+	 * started just above in <head>) and pushes the update itself the moment the
+	 * answer arrives: the opt-out defaults for an opt-out region, or "denied"
+	 * otherwise so Google's tags stop waiting. banner.js loads at the end of
+	 * the page, often too late for wait_for_update. Mirrors banner.js; keep
+	 * them in step.
 	 *
 	 * @param array $cfg Config.
 	 * @return string
 	 */
 	private static function head_default_js( $cfg ) {
-		return '(function(c){var s=null,w=500,m;'
-			. 'try{m=document.cookie.match(new RegExp("(?:^|; )"+c.cookie+"=([^;]*)"));'
-			. 'if(m){var d=JSON.parse(decodeURIComponent(m[1]));if(d&&d.v===c.v&&d.cats){s=d.cats;}}}catch(e){}'
-			. 'if(!s){var g=c.geo;if(g==="lookup"){m=document.cookie.match(new RegExp("(?:^|; )"+c.geoCookie+"=(optin|optout)"));g=m?m[1]:null;if(!g){w=1500;}}'
-			. 's={analytics:false,marketing:false};'
-			. 'if(g==="optout"){s={analytics:!!c.od.analytics,marketing:!!c.od.marketing};'
-			. 'if(c.honorGpc&&navigator.globalPrivacyControl===true){c.gpcScope.forEach(function(k){s[k]=false;});}}}'
+		return '(function(c){var s,w=500,p=false,g,m;'
+			. 'function rd(){try{var m=document.cookie.match(new RegExp("(?:^|; )"+c.cookie+"=([^;]*)"));'
+			. 'if(m){var d=JSON.parse(decodeURIComponent(m[1]));if(d&&String(d.v)===String(c.v)&&d.cats){return d.cats;}}}catch(e){}return null;}'
+			. 'function od(gpc){var s={analytics:!!c.od.analytics,marketing:!!c.od.marketing};'
+			. 'if(c.honorGpc&&gpc){c.gpcScope.forEach(function(k){s[k]=false;});}return s;}'
 			. 'function q(b){return b?"granted":"denied";}'
-			. 'gtag("consent","default",{ad_storage:q(s.marketing),ad_user_data:q(s.marketing),ad_personalization:q(s.marketing),'
+			. 'function sig(s){return{ad_storage:q(s.marketing),ad_user_data:q(s.marketing),ad_personalization:q(s.marketing),'
 			. 'analytics_storage:q(s.analytics),functionality_storage:q(s.functional),personalization_storage:q(s.functional),'
-			. 'security_storage:"granted",wait_for_update:w});'
+			. 'security_storage:"granted"};}'
+			. 's=rd();'
+			. 'if(!s){g=c.geo;if(g==="lookup"){m=document.cookie.match(new RegExp("(?:^|; )"+c.geoCookie+"=(optin|optout)"));'
+			. 'g=m?m[1]:null;if(!g){w=c.wait;p=true;}}'
+			. 's=g==="optout"?od(navigator.globalPrivacyControl===true):{analytics:false,marketing:false};}'
+			. 'var d=sig(s);d.wait_for_update=w;gtag("consent","default",d);'
+			. 'if(p&&window.rocooGeo&&window.rocooGeo.then){window.rocooGeo.then(function(r){'
+			. 'if(rd()){return;}'
+			. 'gtag("consent","update",sig(r&&r.mode==="optout"?od(navigator.globalPrivacyControl===true||r.gpc===true):{analytics:false,marketing:false}));'
+			. '});}'
 			. '})(' . wp_json_encode( $cfg ) . ');';
 	}
 

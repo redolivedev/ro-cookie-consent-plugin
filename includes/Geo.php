@@ -22,6 +22,7 @@ class Geo {
 
 	const AJAX_ACTION = 'rocoo_geo';
 	const COOKIE      = 'rocoo_geo';
+	const FAST_OPTION = 'rocoo_geo_fast';
 
 	/**
 	 * Register the uncached geo lookup endpoint (logged-in and anonymous).
@@ -29,6 +30,102 @@ class Geo {
 	public static function init() {
 		add_action( 'wp_ajax_' . self::AJAX_ACTION, array( __CLASS__, 'ajax_lookup' ) );
 		add_action( 'wp_ajax_nopriv_' . self::AJAX_ACTION, array( __CLASS__, 'ajax_lookup' ) );
+		add_action( 'wp_loaded', array( __CLASS__, 'sync_fast_config' ) );
+	}
+
+	/**
+	 * What the fast endpoint (geo.php) needs, computed with all of WordPress
+	 * loaded: the page-level geo answer, the IPinfo database path, and whether
+	 * the fast path gives the same answer as admin-ajax. It doesn't when
+	 * another plugin filters the visitor IP or country, because geo.php loads
+	 * no plugins.
+	 *
+	 * @return array{geo:string,db:string,ok:bool}
+	 */
+	public static function fast_config() {
+		$settings = Settings::all();
+		$ok       = ! has_filter( 'rocoo_visitor_ip' ) && ! has_filter( 'rocoo_country' );
+		/**
+		 * Whether the browser may use the fast geo endpoint (geo.php), which
+		 * answers without loading plugins. Return false to always use admin-ajax.
+		 *
+		 * @param bool $ok Default: true unless the IP or country is filtered.
+		 */
+		$ok = (bool) apply_filters( 'rocoo_fast_geo', $ok );
+		return array(
+			'geo' => self::client_geo( $settings ),
+			'db'  => Ipinfo::available() ? Ipinfo::path() : '',
+			'ok'  => $ok,
+		);
+	}
+
+	/**
+	 * Keep the fast endpoint's option in step. Cheap: writes only on change.
+	 */
+	public static function sync_fast_config() {
+		$want = self::fast_config();
+		if ( get_option( self::FAST_OPTION ) !== $want ) {
+			update_option( self::FAST_OPTION, $want, true );
+		}
+	}
+
+	/**
+	 * URL of the fast endpoint, or '' when the browser should use admin-ajax only.
+	 *
+	 * @return string
+	 */
+	public static function fast_url() {
+		$c = get_option( self::FAST_OPTION );
+		if ( ! is_array( $c ) || empty( $c['ok'] ) ) {
+			return '';
+		}
+		return plugins_url( 'geo.php', ROCOO_FILE );
+	}
+
+	/**
+	 * The fast endpoint's answer, for geo.php. Runs under SHORTINIT: options,
+	 * filters registered by core and plain PHP only, no plugins or theme.
+	 * Answers from a CDN country header or the IPinfo database; returns null
+	 * when neither is there, so the browser falls back to admin-ajax (which
+	 * can also try WooCommerce's MaxMind database).
+	 *
+	 * @return array{mode:string,gpc:bool}|null
+	 */
+	public static function fast_answer() {
+		$c = get_option( self::FAST_OPTION );
+		if ( ! is_array( $c ) || empty( $c['ok'] ) || empty( $c['geo'] ) ) {
+			return null;
+		}
+		if ( 'optin' === $c['geo'] || 'optout' === $c['geo'] ) {
+			return array(
+				'mode' => $c['geo'],
+				'gpc'  => self::gpc(),
+			);
+		}
+		$country = self::country();
+		if ( '' === $country ) {
+			if ( empty( $c['db'] ) || ! is_readable( $c['db'] ) ) {
+				return null;
+			}
+			$country = Ipinfo::lookup_file( $c['db'], self::visitor_ip() );
+		}
+		return array(
+			'mode' => self::mode_for_country( $country ),
+			'gpc'  => self::gpc(),
+		);
+	}
+
+	/**
+	 * Opt-in for EU/EEA/UK/CH and unknown countries, opt-out elsewhere.
+	 *
+	 * @param string $country Two-letter code or ''.
+	 * @return string
+	 */
+	public static function mode_for_country( $country ) {
+		if ( '' === $country || in_array( $country, self::OPTIN_COUNTRIES, true ) ) {
+			return 'optin';
+		}
+		return 'optout';
 	}
 
 	/**
@@ -104,17 +201,9 @@ class Geo {
 
 		$country = $lookup ? self::lookup_country() : self::country();
 
-		// Unknown country => strict (opt-in).
-		if ( '' === $country ) {
-			return 'optin';
-		}
-
-		if ( in_array( $country, self::OPTIN_COUNTRIES, true ) ) {
-			return 'optin';
-		}
-
-		// Everyone else (incl. US) gets opt-out.
-		return 'optout';
+		// Unknown country => strict (opt-in); EU/EEA/UK/CH opt-in; everyone
+		// else (incl. US) opt-out.
+		return self::mode_for_country( $country );
 	}
 
 	/**

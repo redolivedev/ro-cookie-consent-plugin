@@ -170,8 +170,8 @@
 			push('consent', 'update', sig);
 		}
 
-		function apply(s) {
-			pushConsentMode(s);
+		function apply(s, skipConsentMode) {
+			if (!skipConsentMode) { pushConsentMode(s); }
 			catKeys.forEach(function (k) { if (s[k]) { activate(k); } });
 			if (window.roConsent) { window.roConsent.mode = mode; }
 			try {
@@ -320,7 +320,12 @@
 		};
 
 		/* ---------- run ---------- */
-		apply(state);
+		// While the region lookup is pending (first visit, no choice yet) the
+		// head block already set everything to denied and pushes the update
+		// itself when the lookup answers. Pushing "denied" here would end
+		// Google's wait early and send the first hit cookieless even for
+		// opt-out visitors.
+		apply(state, geoPending && !hasChoice);
 		syncInputs(state);
 		showDns();
 		if (hasChoice) { hide(); } else { show(); }
