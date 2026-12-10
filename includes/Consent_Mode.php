@@ -55,8 +55,18 @@ class Consent_Mode {
 			return;
 		}
 
-		$default                    = self::initial_signals( $settings );
-		$default['wait_for_update'] = 500; // ms a tag waits for our update before using the default.
+		// The default is computed in the browser, not here: this page may come
+		// from a full-page cache, so the visitor's stored choice, region and GPC
+		// signal must be read client-side. See self::head_default_js().
+		$cfg = array(
+			'cookie'    => Consent::COOKIE,
+			'v'         => (int) $settings['consent_version'],
+			'geo'       => Geo::client_geo( $settings ),
+			'geoCookie' => Geo::COOKIE,
+			'od'        => Modes::optout_defaults( $settings ),
+			'gpcScope'  => array_values( Modes::gpc_scope( $settings ) ),
+			'honorGpc'  => ! empty( $settings['honor_gpc'] ),
+		);
 
 		$ids = array();
 		if ( ! empty( $settings['ga4_id'] ) ) {
@@ -76,7 +86,7 @@ class Consent_Mode {
 		echo "\n<!-- Red Olive Cookie Opt-Out: Google Consent Mode v2 -->\n";
 		echo '<script ' . $attrs . ">\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static attribute string.
 		echo "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}\n";
-		echo "gtag('consent','default'," . wp_json_encode( $default ) . ");\n";
+		echo self::head_default_js( $cfg ) . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static JS + wp_json_encode'd config.
 		echo "gtag('set','url_passthrough',true);\n";
 		echo "gtag('set','ads_data_redaction',true);\n";
 		echo "</script>\n";
@@ -92,6 +102,34 @@ class Consent_Mode {
 	}
 
 	/**
+	 * JS that sets the Consent Mode default from client-side state, in order:
+	 * a current stored choice; else the region (fixed, or the cached rocoo_geo
+	 * answer) with GPC applied; else everything denied while the geo lookup is
+	 * pending, with a longer wait_for_update so banner.js's update usually lands
+	 * before the first hit. Mirrors banner.js; keep them in step.
+	 *
+	 * @param array $cfg Config.
+	 * @return string
+	 */
+	private static function head_default_js( $cfg ) {
+		return '(function(c){var s=null,w=500,m;'
+			. 'try{m=document.cookie.match(new RegExp("(?:^|; )"+c.cookie+"=([^;]*)"));'
+			. 'if(m){var d=JSON.parse(decodeURIComponent(m[1]));if(d&&d.v===c.v&&d.cats){s=d.cats;}}}catch(e){}'
+			. 'if(!s){var g=c.geo;if(g==="lookup"){m=document.cookie.match(new RegExp("(?:^|; )"+c.geoCookie+"=(optin|optout)"));g=m?m[1]:null;if(!g){w=1500;}}'
+			. 's={analytics:false,marketing:false};'
+			. 'if(g==="optout"){s={analytics:!!c.od.analytics,marketing:!!c.od.marketing};'
+			. 'if(c.honorGpc&&navigator.globalPrivacyControl===true){c.gpcScope.forEach(function(k){s[k]=false;});}}}'
+			. 'function q(b){return b?"granted":"denied";}'
+			. 'gtag("consent","default",{ad_storage:q(s.marketing),ad_user_data:q(s.marketing),ad_personalization:q(s.marketing),'
+			. 'analytics_storage:q(s.analytics),functionality_storage:q(s.functional),personalization_storage:q(s.functional),'
+			. 'security_storage:"granted",wait_for_update:w});'
+			. '})(' . wp_json_encode( $cfg ) . ');';
+	}
+
+	/**
+	 * Server-side equivalent of head_default_js(), kept for integrations that
+	 * call it. Not used for page output (it would be frozen by page caches).
+	 *
 	 * Compute the initial consent signals for this request: the returning
 	 * visitor's stored choice if present and current, otherwise the geo default.
 	 *

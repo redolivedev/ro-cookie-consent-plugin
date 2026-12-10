@@ -3,6 +3,12 @@
  * Geo: resolve the visitor's consent mode (opt-in vs opt-out) and read the
  * Global Privacy Control signal.
  *
+ * Cache safety: the per-visitor decision (country, GPC) is never baked into
+ * page HTML, because a full-page cache (WP Rocket, Varnish, a CDN) would serve
+ * the first visitor's region to everyone. Pages only say whether a lookup is
+ * needed (client_geo()); the browser then asks the uncached rocoo_geo AJAX
+ * endpoint, which answers for this one request.
+ *
  * @package RedOlive\CookieOptOut
  */
 
@@ -13,6 +19,53 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Geo {
+
+	const AJAX_ACTION = 'rocoo_geo';
+	const COOKIE      = 'rocoo_geo';
+
+	/**
+	 * Register the uncached geo lookup endpoint (logged-in and anonymous).
+	 */
+	public static function init() {
+		add_action( 'wp_ajax_' . self::AJAX_ACTION, array( __CLASS__, 'ajax_lookup' ) );
+		add_action( 'wp_ajax_nopriv_' . self::AJAX_ACTION, array( __CLASS__, 'ajax_lookup' ) );
+	}
+
+	/**
+	 * What a (possibly cached) page tells the browser about geo: a fixed mode
+	 * when the answer is the same for every visitor, or 'lookup' when the
+	 * browser must ask the rocoo_geo endpoint.
+	 *
+	 * @param array $settings Settings.
+	 * @return string 'optin' | 'optout' | 'lookup'.
+	 */
+	public static function client_geo( $settings ) {
+		if ( ! empty( $settings['force_mode'] ) && in_array( $settings['force_mode'], array( 'optin', 'optout' ), true ) ) {
+			return $settings['force_mode'];
+		}
+		if ( empty( $settings['geo_enabled'] ) ) {
+			return 'optin';
+		}
+		return 'lookup';
+	}
+
+	/**
+	 * AJAX: answer opt-in/opt-out for the requesting visitor. Never cacheable.
+	 * Returns only the mode and the GPC header, not the country or IP.
+	 */
+	public static function ajax_lookup() {
+		nocache_headers();
+		header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0, private' );
+		header( 'X-LiteSpeed-Cache-Control: no-cache' );
+
+		$settings = Settings::all();
+		wp_send_json_success(
+			array(
+				'mode' => self::mode( $settings, true ),
+				'gpc'  => self::gpc(),
+			)
+		);
+	}
 
 	/**
 	 * Countries treated as opt-in (EU/EEA + UK).
@@ -34,9 +87,11 @@ class Geo {
 	 * Resolve the effective consent mode for this request.
 	 *
 	 * @param array $settings Settings.
+	 * @param bool  $lookup   Also try slower local sources (WooCommerce's MaxMind
+	 *                        database). Only for the uncached endpoint and admin.
 	 * @return string 'optin' | 'optout'.
 	 */
-	public static function mode( $settings ) {
+	public static function mode( $settings, $lookup = false ) {
 		// Explicit override wins.
 		if ( ! empty( $settings['force_mode'] ) && in_array( $settings['force_mode'], array( 'optin', 'optout' ), true ) ) {
 			return $settings['force_mode'];
@@ -47,7 +102,7 @@ class Geo {
 			return 'optin';
 		}
 
-		$country = self::country();
+		$country = $lookup ? self::lookup_country() : self::country();
 
 		// Unknown country => strict (opt-in).
 		if ( '' === $country ) {
@@ -93,6 +148,67 @@ class Geo {
 		}
 
 		return apply_filters( 'rocoo_country', '' );
+	}
+
+	/**
+	 * Country from a CDN/host header, falling back to WooCommerce's local
+	 * MaxMind database when the site has one (WooCommerce → Settings →
+	 * Integration → MaxMind Geolocation). Never calls an external API: the
+	 * visitor's IP is not sent anywhere before consent.
+	 *
+	 * @return string Two-letter uppercase code, or '' if unknown.
+	 */
+	public static function lookup_country() {
+		$code = self::country();
+		if ( '' !== $code ) {
+			return $code;
+		}
+		$source = self::woocommerce_country();
+		return '' !== $source ? apply_filters( 'rocoo_country', $source ) : '';
+	}
+
+	/**
+	 * Which country source this server has: 'header', 'woocommerce' or ''.
+	 *
+	 * @return string
+	 */
+	public static function source() {
+		if ( '' !== self::country() ) {
+			return 'header';
+		}
+		return self::woocommerce_db_available() ? 'woocommerce' : '';
+	}
+
+	/**
+	 * Whether WooCommerce's MaxMind integration has a database to read.
+	 *
+	 * @return bool
+	 */
+	public static function woocommerce_db_available() {
+		if ( ! class_exists( 'WC_Geolocation' ) || ! function_exists( 'WC' ) ) {
+			return false;
+		}
+		$integrations = WC()->integrations ? WC()->integrations->get_integrations() : array();
+		if ( empty( $integrations['maxmind_geolocation'] ) || ! method_exists( $integrations['maxmind_geolocation'], 'get_database_service' ) ) {
+			return false;
+		}
+		$service = $integrations['maxmind_geolocation']->get_database_service();
+		$path    = $service ? $service->get_database_path() : '';
+		return '' !== $path && file_exists( $path );
+	}
+
+	/**
+	 * Country from WooCommerce's MaxMind database, with its API fallback off.
+	 *
+	 * @return string Two-letter uppercase code, or ''.
+	 */
+	private static function woocommerce_country() {
+		if ( ! self::woocommerce_db_available() ) {
+			return '';
+		}
+		$geo  = \WC_Geolocation::geolocate_ip( '', false, false );
+		$code = isset( $geo['country'] ) ? strtoupper( (string) $geo['country'] ) : '';
+		return preg_match( '/^[A-Z]{2}$/', $code ) && 'XX' !== $code ? $code : '';
 	}
 
 	/**

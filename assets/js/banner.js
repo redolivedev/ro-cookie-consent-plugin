@@ -1,6 +1,7 @@
 /* Red Olive Cookie Opt-Out — front-end consent logic.
  *
- * Reads the geo-resolved mode + config from window.ROCOO, manages the
+ * Reads config from window.ROCOO, resolves the visitor's mode (opt-in vs
+ * opt-out) in the browser so cached pages stay correct, manages the
  * first-party consent cookie, and activates gated <template> scripts only for
  * consented categories. Exposes window.roConsent for theme/GTM integration.
  */
@@ -22,8 +23,38 @@
 			return;
 		}
 		var panel = root.querySelector('.rocoo-panel');
-		var mode = C.mode === 'optout' ? 'optout' : 'optin';
+		var dnsBtn = root.querySelector('.rocoo-dns');
 		var catKeys = C.cats.map(function (c) { return c.key; });
+
+		/* ---------- mode (opt-in vs opt-out) ----------
+		 * The page may come from a full-page cache, so the region and GPC
+		 * decision are made here, never in the HTML. C.geo is 'optin'/'optout'
+		 * when every visitor gets the same answer, else 'lookup': use the 1-day
+		 * rocoo_geo cookie, or wait for the uncached endpoint (started in <head>
+		 * as window.rocooGeo). Until it answers we stay opt-in (fail closed). */
+		function readGeoCookie() {
+			var m = document.cookie.match('(?:^|; )' + (C.geoCookie || 'rocoo_geo') + '=(optin|optout)(?:;|$)');
+			return m ? m[1] : null;
+		}
+		function writeGeoCookie(value) {
+			var d = new Date();
+			d.setTime(d.getTime() + 86400000);
+			var secure = location.protocol === 'https:' ? '; Secure' : '';
+			document.cookie = (C.geoCookie || 'rocoo_geo') + '=' + value +
+				'; expires=' + d.toUTCString() + '; path=/; SameSite=Lax' + secure;
+		}
+		var geoPending = false;
+		var mode;
+		if (C.geo === 'optout' || C.geo === 'optin') {
+			mode = C.geo;
+		} else {
+			mode = readGeoCookie();
+			if (!mode) { mode = 'optin'; geoPending = true; }
+		}
+		// Global Privacy Control: the browser property is authoritative and
+		// cache-safe; the endpoint also reports the Sec-GPC request header.
+		var gpc = navigator.globalPrivacyControl === true;
+		function showDns() { if (dnsBtn) { dnsBtn.hidden = mode !== 'optout'; } }
 
 		/* ---------- cookie ---------- */
 		function readCookie() {
@@ -50,26 +81,33 @@
 		var hasChoice = !!(stored && stored.v === C.version && stored.cats);
 		var state;
 
+		// Default state for a visitor who hasn't chosen yet, for the current mode.
+		function initialState() {
+			if (mode === 'optout') {
+				// US: the active compliance mode decides which categories are on by default.
+				var od = C.optoutDefaults || {};
+				var s = {};
+				C.cats.forEach(function (c) {
+					s[c.key] = c.locked ? true : !!od[c.key];
+				});
+				// ...unless the browser sends Global Privacy Control: opt out of the
+				// categories this mode maps the signal to (mirrors Consent_Mode in PHP).
+				if (C.honorGpc && gpc && C.gpcScope) {
+					C.gpcScope.forEach(function (cat) { if (cat in s) { s[cat] = false; } });
+				}
+				return s;
+			}
+			// EU/strict / High Compliance / region unknown: nothing non-essential until they choose.
+			return defaults(false);
+		}
+
 		if (hasChoice) {
 			state = {};
 			C.cats.forEach(function (c) {
 				state[c.key] = c.locked ? true : !!stored.cats[c.key];
 			});
-		} else if (mode === 'optout') {
-			// US: the active compliance mode decides which categories are on by default.
-			var od = C.optoutDefaults || {};
-			state = {};
-			C.cats.forEach(function (c) {
-				state[c.key] = c.locked ? true : !!od[c.key];
-			});
-			// ...unless the browser sends Global Privacy Control: opt out of the
-			// categories this mode maps the signal to (mirrors Consent_Mode in PHP).
-			if (C.honorGpc && C.gpc && C.gpcScope) {
-				C.gpcScope.forEach(function (cat) { if (cat in state) { state[cat] = false; } });
-			}
 		} else {
-			// EU/strict / High Compliance: nothing non-essential until they choose.
-			state = defaults(false);
+			state = initialState();
 		}
 
 		/* ---------- activate gated scripts ---------- */
@@ -135,6 +173,7 @@
 		function apply(s) {
 			pushConsentMode(s);
 			catKeys.forEach(function (k) { if (s[k]) { activate(k); } });
+			if (window.roConsent) { window.roConsent.mode = mode; }
 			try {
 				window.dispatchEvent(new CustomEvent('roConsentChange', { detail: { consent: s, mode: mode } }));
 			} catch (e) { /* old browsers */ }
@@ -283,6 +322,35 @@
 		/* ---------- run ---------- */
 		apply(state);
 		syncInputs(state);
+		showDns();
 		if (hasChoice) { hide(); } else { show(); }
+
+		// Region not known yet: wait for the uncached lookup, then switch to the
+		// opt-out defaults if this visitor is in an opt-out region. A visitor who
+		// already chose keeps their choice; only the mode (and the Do Not Sell
+		// button) changes. Any failure leaves them opt-in.
+		if (geoPending) {
+			var lookup = window.rocooGeo;
+			if (!lookup && window.fetch && C.geoUrl) {
+				lookup = fetch(C.geoUrl, { credentials: 'same-origin', cache: 'no-store' })
+					.then(function (r) { return r.json(); })
+					.then(function (j) { return j && j.success ? j.data : null; })
+					.catch(function () { return null; });
+			}
+			if (lookup && lookup.then) {
+				lookup.then(function (res) {
+					if (!res || (res.mode !== 'optin' && res.mode !== 'optout')) { return; }
+					writeGeoCookie(res.mode);
+					mode = res.mode;
+					if (res.gpc) { gpc = true; }
+					showDns();
+					if (window.roConsent) { window.roConsent.mode = mode; }
+					if (hasChoice || mode !== 'optout') { return; }
+					state = initialState();
+					apply(state);
+					syncInputs(state);
+				});
+			}
+		}
 	});
 })();

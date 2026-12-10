@@ -19,6 +19,10 @@ class Frontend {
 	 */
 	public function init() {
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue' ) );
+		// Start the geo lookup as early as possible in <head>, before Consent_Mode
+		// (priority 1) and long before banner.js, so the answer is usually back
+		// by the time anything needs it.
+		add_action( 'wp_head', array( $this, 'print_geo_lookup' ), 0 );
 		// Print templates + banner near the end of the body, before footer scripts.
 		add_action( 'wp_footer', array( $this, 'render' ), 20 );
 		// A re-open link site owners can drop in a footer/menu instead of the
@@ -29,6 +33,29 @@ class Frontend {
 		// interaction (a compliance failure) and inverts the Consent Mode
 		// default/update order.
 		add_filter( 'script_loader_tag', array( $this, 'protect_script_tag' ), 10, 2 );
+	}
+
+	/**
+	 * Kick off the uncached geo lookup in <head> when this page can't know the
+	 * visitor's region (it may be served from a full-page cache). Skipped when a
+	 * 1-day rocoo_geo cookie already holds the answer. banner.js awaits the
+	 * promise stored on window.rocooGeo.
+	 */
+	public function print_geo_lookup() {
+		if ( ! $this->should_render() ) {
+			return;
+		}
+		$settings = Settings::all();
+		if ( 'lookup' !== Geo::client_geo( $settings ) ) {
+			return;
+		}
+		$url = add_query_arg( 'action', Geo::AJAX_ACTION, admin_url( 'admin-ajax.php' ) );
+		echo "\n<!-- Red Olive Cookie Opt-Out: geo lookup -->\n";
+		echo '<script nowprocket data-no-optimize="1" data-cfasync="false">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static markup.
+		echo '(function(){if(document.cookie.match(/(?:^|; )' . esc_js( Geo::COOKIE ) . '=opt(in|out)(?:;|$)/)||!window.fetch){return;}';
+		echo 'window.rocooGeo=fetch(' . wp_json_encode( $url ) . ',{credentials:"same-origin",cache:"no-store"})';
+		echo '.then(function(r){return r.json();}).then(function(j){return j&&j.success?j.data:null;}).catch(function(){return null;});})();';
+		echo "</script>\n";
 	}
 
 	/**
@@ -142,8 +169,12 @@ class Frontend {
 				'cookie'     => Consent::COOKIE,
 				'days'       => (int) $settings['expiry_days'],
 				'version'    => (int) $settings['consent_version'],
-				'mode'       => Geo::mode( $settings ),
-				'gpc'        => Geo::gpc(),
+				// 'optin' | 'optout' when every visitor gets the same answer, else
+				// 'lookup': the browser asks the uncached rocoo_geo endpoint. The
+				// country and GPC decision are never baked into (cacheable) HTML.
+				'geo'        => Geo::client_geo( $settings ),
+				'geoUrl'     => add_query_arg( 'action', Geo::AJAX_ACTION, admin_url( 'admin-ajax.php' ) ),
+				'geoCookie'  => Geo::COOKIE,
 				'honorGpc'   => ! empty( $settings['honor_gpc'] ),
 				'logEnabled' => ! empty( $settings['log_enabled'] ),
 				'consentMode' => Consent_Mode::is_advanced( $settings ) ? 'advanced' : 'off',
@@ -207,10 +238,11 @@ class Frontend {
 		// Trackers the owner explicitly marked "essential" load ungated (before consent).
 		Script_Gate::render_essential( $settings );
 
-		$mode     = Geo::mode( $settings );
 		$pos      = 'top' === $settings['position'] ? 'rocoo--top' : 'rocoo--bottom';
 		$layout   = 'compact' === $settings['layout'] ? ' rocoo--compact' : '';
-		$show_dns = ( ! empty( $settings['show_dns'] ) && 'optout' === $mode );
+		// Printed hidden for everyone; banner.js reveals it once the visitor's
+		// mode resolves to opt-out (US), so cached pages stay correct.
+		$show_dns = ! empty( $settings['show_dns'] );
 
 		$body = wp_kses_post( $settings['body'] );
 		if ( ! empty( $settings['privacy_url'] ) ) {
@@ -251,7 +283,7 @@ class Frontend {
 				</div>
 				<div class="rocoo-panel__foot">
 					<?php if ( $show_dns ) : ?>
-						<button type="button" class="rocoo-link rocoo-dns" data-rocoo="donotsell"><?php echo esc_html( $settings['dns_label'] ); ?></button>
+						<button type="button" class="rocoo-link rocoo-dns" data-rocoo="donotsell" hidden><?php echo esc_html( $settings['dns_label'] ); ?></button>
 					<?php endif; ?>
 					<span class="rocoo-panel__foot-actions">
 						<button type="button" class="rocoo-btn rocoo-btn--ghost" data-rocoo="save"><?php echo esc_html( $settings['save_label'] ); ?></button>

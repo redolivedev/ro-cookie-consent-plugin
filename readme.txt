@@ -4,7 +4,7 @@ Tags: cookies, consent, gdpr, ccpa, privacy, opt-out, gpc
 Requires at least: 5.6
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,8 +20,9 @@ Key features:
 
 * **Geo-aware behavior** — opt-in for EU/UK/EEA visitors (nothing non-essential
   loads until they accept), opt-out for US visitors (trackers load by default,
-  with a clear opt-out). Detected from your CDN/host country header; unknown
-  country is treated as strict opt-in.
+  with a clear opt-out). Detected from your CDN/host country header, or from
+  WooCommerce's local MaxMind database; unknown country is treated as strict
+  opt-in. Decided in the visitor's browser, so it works behind page caches.
 * **Real script gating** — assign Google Analytics 4, Meta Pixel, or any custom
   `<script>` to a category; it is blocked until that category is consented.
 * **Google Consent Mode v2 (advanced)** — optional. Load Google tags in a
@@ -73,6 +74,28 @@ React to consent:
 Filters: `rocoo_country`, `rocoo_should_render`, `rocoo_gated_blocks`.
 
 == Changelog ==
+
+= 1.8.0 =
+* Fix: **Basic and Balanced now work behind page caches** (WP Rocket, Varnish,
+  LiteSpeed, a CDN). The US-vs-EU decision and the GPC signal used to be baked
+  into the page HTML, so a cache served the first visitor's region to everyone.
+  Pages are now the same for every visitor; the browser asks a small uncached
+  endpoint (`admin-ajax.php?action=rocoo_geo`, started in `<head>`) and keeps
+  the answer for a day in a first-party `rocoo_geo` cookie. Until it answers,
+  the visitor is treated as opt-in (fail closed), and the Google Consent Mode
+  default waits up to 1.5 s for the update.
+* The Google Consent Mode default is now computed in the browser from the
+  visitor's stored choice, region and GPC signal, instead of on the server.
+* GPC is now read from `navigator.globalPrivacyControl` as well as the
+  `Sec-GPC` request header.
+* New country source: **WooCommerce's MaxMind database**. On WooCommerce sites
+  with a MaxMind license key (WooCommerce › Settings › Integration), it is used
+  when no CDN country header is present. WooCommerce's fallback to external
+  geolocation APIs is not used, so the visitor's IP is never sent anywhere.
+* The "Do Not Sell or Share" button is printed for everyone and shown only once
+  the visitor resolves to opt-out, so cached pages stay correct.
+* Setup status: page caching no longer warns on Basic/Balanced, and Geo
+  detection says where the country came from (or how to add a source).
 
 = 1.7.0 =
 * New: **Re-open trigger** (Appearance tab) so visitors can change their choice

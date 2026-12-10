@@ -213,7 +213,8 @@ class Admin {
 		$mode       = Modes::current( $s );
 		$meta       = Modes::meta();
 		$is_cm      = Consent_Mode::is_advanced( $s );
-		$country    = Geo::country();
+		$country    = Geo::lookup_country();
+		$geo_source = Geo::source();
 		$relies_geo = ( 'high_compliance' !== $mode ); // Basic/Balanced need geo to tell US from EU.
 
 		$rows = array();
@@ -312,12 +313,18 @@ class Admin {
 			? array( 'state' => 'ok', 'label' => __( '"Do Not Sell or Share" link', 'red-olive-cookie-opt-out' ), 'value' => __( 'Shown to US (opt-out) visitors', 'red-olive-cookie-opt-out' ) )
 			: array( 'state' => 'warn', 'label' => __( '"Do Not Sell or Share" link', 'red-olive-cookie-opt-out' ), 'value' => __( 'Off — turn on under Advanced › Behavior', 'red-olive-cookie-opt-out' ) );
 
-		// Geo detection.
+		// Geo detection: a CDN/host country header, or WooCommerce's local
+		// MaxMind database. Checked from this (admin) request.
 		if ( '' !== $country ) {
-			/* translators: %s: two-letter country code, e.g. US. */
-			$rows[] = array( 'state' => 'ok', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => sprintf( __( 'Detected: %s', 'red-olive-cookie-opt-out' ), $country ) );
+			$via = 'woocommerce' === $geo_source
+				? __( 'WooCommerce MaxMind database', 'red-olive-cookie-opt-out' )
+				: __( 'CDN/host country header', 'red-olive-cookie-opt-out' );
+			/* translators: 1: two-letter country code, e.g. US. 2: where it came from. */
+			$rows[] = array( 'state' => 'ok', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => sprintf( __( 'Detected: %1$s (via %2$s)', 'red-olive-cookie-opt-out' ), $country, $via ) );
 		} elseif ( $relies_geo ) {
-			$rows[] = array( 'state' => 'warn', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => __( 'No country header, so this level can\'t tell US from EU — every visitor (incl. US) is treated as opt-in, the same as Maximum. Put the site behind Cloudflare (free) to enable US opt-out, or just use Maximum Protection.', 'red-olive-cookie-opt-out' ) );
+			$rows[] = array( 'state' => 'warn', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => class_exists( 'WC_Geolocation' )
+				? __( 'No country source, so this level can\'t tell US from EU — every visitor (incl. US) is treated as opt-in, the same as Maximum. Add a free MaxMind license key under WooCommerce › Settings › Integration › MaxMind Geolocation, or put the site behind Cloudflare.', 'red-olive-cookie-opt-out' )
+				: __( 'No country header, so this level can\'t tell US from EU — every visitor (incl. US) is treated as opt-in, the same as Maximum. Put the site behind Cloudflare (free) to enable US opt-out, or just use Maximum Protection.', 'red-olive-cookie-opt-out' ) );
 		} else {
 			$rows[] = array( 'state' => 'info', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => __( 'Not detected — fine at this level (opt-in everywhere).', 'red-olive-cookie-opt-out' ) );
 		}
@@ -365,9 +372,9 @@ class Admin {
 			);
 		}
 
-		// #1 — full-page caching vs the geo/GPC decision baked into the HTML.
-		// Maximum is cache-safe (same opt-in page for everyone); Basic/Balanced
-		// are not unless the cache varies by country.
+		// #1 — full-page caching. Since 1.8.0 the geo/GPC decision is made in the
+		// browser (uncached rocoo_geo lookup), so every level is cache-safe; the
+		// only thing that can break it is a CDN rule that caches admin-ajax.php.
 		$caches = $detect( array(
 			'wp-rocket/wp-rocket.php'             => 'WP Rocket',
 			'litespeed-cache/litespeed-cache.php' => 'LiteSpeed Cache',
@@ -380,18 +387,14 @@ class Admin {
 			'wp-optimize/wp-optimize.php'         => 'WP-Optimize',
 		) );
 		if ( $relies_geo ) {
-			$rows[] = $caches
-				? array(
-					'state' => 'warn',
-					'label' => __( 'Page caching vs geo', 'red-olive-cookie-opt-out' ),
+			$rows[] = array(
+				'state' => 'ok',
+				'label' => __( 'Page caching vs geo', 'red-olive-cookie-opt-out' ),
+				'value' => $caches
 					/* translators: %s: comma-separated cache plugin names. */
-					'value' => sprintf( __( '%s detected. This level bakes the US-vs-EU (and GPC) decision into the page, which a full-page cache can serve to the wrong region. Vary the cache by country, or switch to Maximum (cache-safe).', 'red-olive-cookie-opt-out' ), implode( ', ', $caches ) ),
-				)
-				: array(
-					'state' => 'info',
-					'label' => __( 'Page caching vs geo', 'red-olive-cookie-opt-out' ),
-					'value' => __( 'This level bakes the US-vs-EU (and GPC) decision into the HTML. If any full-page cache sits in front (host or CDN, not just a plugin), make it vary by country — or use Maximum.', 'red-olive-cookie-opt-out' ),
-				);
+					? sprintf( __( '%s detected — fine: the US-vs-EU and GPC decision is made in the visitor\'s browser from an uncached lookup, not baked into cached pages. Don\'t let a CDN cache wp-admin/admin-ajax.php.', 'red-olive-cookie-opt-out' ), implode( ', ', $caches ) )
+					: __( 'Cache-safe: the US-vs-EU and GPC decision is made in the visitor\'s browser from an uncached lookup. Don\'t let a CDN cache wp-admin/admin-ajax.php.', 'red-olive-cookie-opt-out' ),
+			);
 		} elseif ( $caches ) {
 			$rows[] = array(
 				'state' => 'ok',

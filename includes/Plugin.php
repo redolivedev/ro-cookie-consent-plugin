@@ -23,6 +23,7 @@ class Plugin {
 			dirname( plugin_basename( ROCOO_FILE ) ) . '/languages'
 		);
 
+		Geo::init();
 		( new Consent() )->init();
 		( new Consent_Mode() )->init();
 		( new Frontend() )->init();
