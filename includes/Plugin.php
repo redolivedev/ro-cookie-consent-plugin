@@ -24,6 +24,7 @@ class Plugin {
 		);
 
 		Geo::init();
+		Ipinfo::init();
 		( new Consent() )->init();
 		( new Consent_Mode() )->init();
 		( new Frontend() )->init();

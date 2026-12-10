@@ -86,6 +86,12 @@ class Admin {
 		$clean = Settings::sanitize( is_array( $raw ) ? $raw : array(), $current );
 		update_option( ROCOO_OPTION, $clean );
 
+		// A new or removed IPinfo Lite token: download (or delete) the database now.
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		Ipinfo::token_changed( (string) ( $current['ipinfo_token'] ?? '' ), (string) ( $clean['ipinfo_token'] ?? '' ) );
+
 		$reprompted = ( (int) $clean['consent_version'] !== (int) $current['consent_version'] );
 		wp_safe_redirect( add_query_arg(
 			array(
@@ -316,17 +322,41 @@ class Admin {
 		// Geo detection: a CDN/host country header, or WooCommerce's local
 		// MaxMind database. Checked from this (admin) request.
 		if ( '' !== $country ) {
-			$via = 'woocommerce' === $geo_source
-				? __( 'WooCommerce MaxMind database', 'red-olive-cookie-opt-out' )
-				: __( 'CDN/host country header', 'red-olive-cookie-opt-out' );
+			$vias = array(
+				'header'      => __( 'CDN/host country header', 'red-olive-cookie-opt-out' ),
+				'ipinfo'      => __( 'IPinfo Lite database', 'red-olive-cookie-opt-out' ),
+				'woocommerce' => __( 'WooCommerce MaxMind database', 'red-olive-cookie-opt-out' ),
+			);
+			$via  = $vias[ $geo_source ] ?? __( 'local database', 'red-olive-cookie-opt-out' );
 			/* translators: 1: two-letter country code, e.g. US. 2: where it came from. */
 			$rows[] = array( 'state' => 'ok', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => sprintf( __( 'Detected: %1$s (via %2$s)', 'red-olive-cookie-opt-out' ), $country, $via ) );
+		} elseif ( $relies_geo && 'ipinfo' === $geo_source ) {
+			// The database is there but doesn't know this (admin) IP, e.g. a private network.
+			$rows[] = array( 'state' => 'ok', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => __( 'IPinfo Lite database in place (your own IP isn\'t in it, which is normal on a private or office network).', 'red-olive-cookie-opt-out' ) );
 		} elseif ( $relies_geo ) {
-			$rows[] = array( 'state' => 'warn', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => class_exists( 'WC_Geolocation' )
-				? __( 'No country source, so this level can\'t tell US from EU — every visitor (incl. US) is treated as opt-in, the same as Maximum. Add a free MaxMind license key under WooCommerce › Settings › Integration › MaxMind Geolocation, or put the site behind Cloudflare.', 'red-olive-cookie-opt-out' )
-				: __( 'No country header, so this level can\'t tell US from EU — every visitor (incl. US) is treated as opt-in, the same as Maximum. Put the site behind Cloudflare (free) to enable US opt-out, or just use Maximum Protection.', 'red-olive-cookie-opt-out' ) );
+			$rows[] = array( 'state' => 'warn', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => __( 'No country source, so this level can\'t tell US from EU — every visitor (incl. US) is treated as opt-in, the same as Maximum. Add a free IPinfo Lite token under Visitor location (below), or put the site behind Cloudflare.', 'red-olive-cookie-opt-out' ) );
 		} else {
 			$rows[] = array( 'state' => 'info', 'label' => __( 'Geo detection', 'red-olive-cookie-opt-out' ), 'value' => __( 'Not detected — fine at this level (opt-in everywhere).', 'red-olive-cookie-opt-out' ) );
+		}
+
+		// IPinfo Lite: download problems, and the attribution its free license requires.
+		if ( '' !== trim( (string) ( $s['ipinfo_token'] ?? '' ) ) ) {
+			$ip_st = Ipinfo::status();
+			if ( '' !== $ip_st['error'] ) {
+				$rows[] = array(
+					'state' => 'warn',
+					'label' => __( 'IPinfo Lite', 'red-olive-cookie-opt-out' ),
+					/* translators: %s: error message. */
+					'value' => sprintf( __( 'Last update failed: %s', 'red-olive-cookie-opt-out' ), $ip_st['error'] ) . ( Ipinfo::available() ? ' ' . __( 'The previous database is still in use.', 'red-olive-cookie-opt-out' ) : '' ),
+				);
+			}
+			if ( Ipinfo::available() ) {
+				$rows[] = array(
+					'state' => 'info',
+					'label' => __( 'IPinfo attribution', 'red-olive-cookie-opt-out' ),
+					'value' => __( 'IPinfo Lite\'s free license (CC BY-SA 4.0) requires a visible credit link to ipinfo.io, e.g. "IP address data powered by IPinfo" in your privacy policy.', 'red-olive-cookie-opt-out' ),
+				);
+			}
 		}
 
 		// Proof-of-consent log.
@@ -702,6 +732,31 @@ class Admin {
 
 					</div></div>
 
+					<div class="rocoo-card">
+						<div class="rocoo-card__head"><span class="rocoo-card__title"><?php esc_html_e( 'Visitor location', 'red-olive-cookie-opt-out' ); ?></span></div>
+						<div class="rocoo-card__body">
+					<p><?php esc_html_e( 'Basic and Balanced need to know each visitor\'s country to give US visitors opt-out and keep EU/UK visitors opt-in. A CDN country header (e.g. Cloudflare) is used when present; otherwise add a free IPinfo Lite token here.', 'red-olive-cookie-opt-out' ); ?></p>
+					<table class="form-table" role="presentation">
+						<tr>
+							<th scope="row"><label for="rocoo-ipinfo"><?php esc_html_e( 'IPinfo Lite token', 'red-olive-cookie-opt-out' ); ?></label></th>
+							<td>
+								<input type="password" autocomplete="off" class="regular-text" id="rocoo-ipinfo" name="rocoo[ipinfo_token]" value="<?php echo esc_attr( $s['ipinfo_token'] ?? '' ); ?>" />
+								<p class="description"><?php esc_html_e( 'From a free account at ipinfo.io. The country database (about 40 MB) is downloaded to this server when you save and refreshed weekly; lookups happen locally, so visitor IPs are never sent to IPinfo. Its license requires a visible credit link to ipinfo.io (e.g. in your privacy policy). Clear the field to stop and delete the database.', 'red-olive-cookie-opt-out' ); ?></p>
+								<?php
+								$rocoo_ip = Ipinfo::status();
+								if ( Ipinfo::available() ) {
+									/* translators: 1: date, 2: size in MB. */
+									echo '<p class="description"><strong>' . esc_html( sprintf( __( 'Database updated %1$s (%2$s MB).', 'red-olive-cookie-opt-out' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $rocoo_ip['updated'] ), number_format_i18n( $rocoo_ip['size'] / 1048576, 1 ) ) ) . '</strong></p>';
+								}
+								if ( '' !== $rocoo_ip['error'] ) {
+									echo '<p class="description" style="color:#b32d2e">' . esc_html( $rocoo_ip['error'] ) . '</p>';
+								}
+								?>
+							</td>
+						</tr>
+					</table>
+					</div></div>
+
 					<div class="rocoo-card rocoo-card--advanced">
 						<div class="rocoo-card__head"><span class="rocoo-card__title"><?php esc_html_e( 'Manual override', 'red-olive-cookie-opt-out' ); ?></span></div>
 						<div class="rocoo-card__body">
@@ -717,7 +772,7 @@ class Admin {
 							<th scope="row"><?php esc_html_e( 'Geo-aware mode', 'red-olive-cookie-opt-out' ); ?></th>
 							<td>
 								<label><input type="checkbox" name="rocoo[geo_enabled]" value="1" <?php checked( $s['geo_enabled'], 1 ); ?> /> <?php esc_html_e( 'Opt-in for EU/UK visitors, opt-out for US visitors.', 'red-olive-cookie-opt-out' ); ?></label>
-								<p class="description"><?php esc_html_e( 'Requires a host or CDN that sends a visitor country header (e.g. Cloudflare). Most sites do not have this — without it, every visitor (including US) is treated as opt-in, identical to Maximum Protection, so this setting has no effect. Add Cloudflare (free) if you need real US opt-out.', 'red-olive-cookie-opt-out' ); ?></p>
+								<p class="description"><?php esc_html_e( 'Requires a country source: a CDN country header (e.g. Cloudflare), an IPinfo Lite token (Visitor location, above) or WooCommerce\'s MaxMind database. Without one, every visitor (including US) is treated as opt-in, identical to Maximum Protection.', 'red-olive-cookie-opt-out' ); ?></p>
 							</td>
 						</tr>
 						<tr>

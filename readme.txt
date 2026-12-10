@@ -4,7 +4,7 @@ Tags: cookies, consent, gdpr, ccpa, privacy, opt-out, gpc
 Requires at least: 5.6
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 1.8.0
+Stable tag: 1.8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,9 +20,10 @@ Key features:
 
 * **Geo-aware behavior** — opt-in for EU/UK/EEA visitors (nothing non-essential
   loads until they accept), opt-out for US visitors (trackers load by default,
-  with a clear opt-out). Detected from your CDN/host country header, or from
-  WooCommerce's local MaxMind database; unknown country is treated as strict
-  opt-in. Decided in the visitor's browser, so it works behind page caches.
+  with a clear opt-out). Detected from your CDN/host country header, a free
+  IPinfo Lite database, or WooCommerce's local MaxMind database; unknown
+  country is treated as strict opt-in. Decided in the visitor's browser, so it
+  works behind page caches.
 * **Real script gating** — assign Google Analytics 4, Meta Pixel, or any custom
   `<script>` to a category; it is blocked until that category is consented.
 * **Google Consent Mode v2 (advanced)** — optional. Load Google tags in a
@@ -74,6 +75,21 @@ React to consent:
 Filters: `rocoo_country`, `rocoo_should_render`, `rocoo_gated_blocks`.
 
 == Changelog ==
+
+= 1.8.1 =
+* New: **IPinfo Lite** as a country source, for sites without a CDN country
+  header. Add a token from a free ipinfo.io account under Setup › Visitor
+  location; the country database (about 40 MB) is downloaded into
+  `uploads/rocoo/` on save and refreshed weekly by WP-Cron, and lookups happen
+  on your server, so visitor IPs are never sent to IPinfo. Clearing the token
+  stops the refresh and deletes the file. Order of sources: CDN header,
+  IPinfo Lite, WooCommerce MaxMind.
+* Lookups use `REMOTE_ADDR` (not spoofable headers); filter with
+  `rocoo_visitor_ip` behind a proxy that hides it.
+* Bundles the MaxMind DB reader (Apache-2.0) for sites without WooCommerce.
+* Setup status shows download errors and reminds you that IPinfo's free license
+  (CC BY-SA 4.0) requires a visible credit link to ipinfo.io.
+* Fleet telemetry now reports which country source a site uses (never the token).
 
 = 1.8.0 =
 * Fix: **Basic and Balanced now work behind page caches** (WP Rocket, Varnish,

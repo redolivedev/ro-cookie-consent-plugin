@@ -106,6 +106,8 @@ class Telemetry {
 				'wc_enabled'      => (int) ! empty( $settings['wc_enabled'] ),
 				'wc_essential'    => (int) ! empty( $settings['wc_essential'] ),
 				'reopen_trigger'  => (string) ( $settings['reopen_trigger'] ?? '' ),
+				// Which country source answers (header|ipinfo|woocommerce|''); never the token.
+				'geo_source'      => Geo::source(),
 			),
 		);
 	}

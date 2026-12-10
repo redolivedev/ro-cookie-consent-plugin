@@ -151,10 +151,10 @@ class Geo {
 	}
 
 	/**
-	 * Country from a CDN/host header, falling back to WooCommerce's local
-	 * MaxMind database when the site has one (WooCommerce → Settings →
-	 * Integration → MaxMind Geolocation). Never calls an external API: the
-	 * visitor's IP is not sent anywhere before consent.
+	 * Country from a CDN/host header, falling back to local databases: IPinfo
+	 * Lite (Setup › Visitor location) and then WooCommerce's MaxMind database
+	 * (WooCommerce › Settings › Integration › MaxMind Geolocation). Never calls
+	 * an external API: the visitor's IP is not sent anywhere before consent.
 	 *
 	 * @return string Two-letter uppercase code, or '' if unknown.
 	 */
@@ -163,12 +163,15 @@ class Geo {
 		if ( '' !== $code ) {
 			return $code;
 		}
-		$source = self::woocommerce_country();
-		return '' !== $source ? apply_filters( 'rocoo_country', $source ) : '';
+		$found = Ipinfo::country( self::visitor_ip() );
+		if ( '' === $found ) {
+			$found = self::woocommerce_country();
+		}
+		return '' !== $found ? apply_filters( 'rocoo_country', $found ) : '';
 	}
 
 	/**
-	 * Which country source this server has: 'header', 'woocommerce' or ''.
+	 * Which country source this server has: 'header', 'ipinfo', 'woocommerce' or ''.
 	 *
 	 * @return string
 	 */
@@ -176,7 +179,32 @@ class Geo {
 		if ( '' !== self::country() ) {
 			return 'header';
 		}
+		if ( Ipinfo::available() ) {
+			return 'ipinfo';
+		}
 		return self::woocommerce_db_available() ? 'woocommerce' : '';
+	}
+
+	/**
+	 * The visitor's IP for local database lookups. REMOTE_ADDR, which the host
+	 * sets from the connection and visitors can't spoof; filterable for setups
+	 * behind a proxy that only passes the client IP in a header.
+	 *
+	 * @return string
+	 */
+	public static function visitor_ip() {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? trim( (string) wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		/**
+		 * Filter the IP used for local country lookups.
+		 *
+		 * @param string $ip IP address.
+		 */
+		$ip = (string) apply_filters( 'rocoo_visitor_ip', $ip );
+		// Some servers report IPv4 visitors as IPv4-mapped IPv6 (::ffff:8.8.8.8).
+		if ( 0 === stripos( $ip, '::ffff:' ) && filter_var( substr( $ip, 7 ), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+			$ip = substr( $ip, 7 );
+		}
+		return filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : '';
 	}
 
 	/**

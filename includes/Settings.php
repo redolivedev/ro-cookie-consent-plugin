@@ -64,6 +64,10 @@ class Settings {
 			'honor_gpc'       => 1,
 			'expiry_days'     => 180,
 
+			// IPinfo Lite token (free ipinfo.io account). When set, the country
+			// database is downloaded weekly and used as a local geo source.
+			'ipinfo_token'    => '',
+
 			// Google Consent Mode v2. 'off' = hard-block Google tags until consent.
 			// 'advanced' = load tags consent-aware; declines fall back to cookieless
 			// pings so Google can model the lost conversions/sessions.
@@ -228,6 +232,9 @@ class Settings {
 		$force              = $in['force_mode'] ?? '';
 		$out['force_mode']  = in_array( $force, array( 'optin', 'optout' ), true ) ? $force : '';
 		$out['honor_gpc']   = empty( $in['honor_gpc'] ) ? 0 : 1;
+		if ( isset( $in['ipinfo_token'] ) ) {
+			$out['ipinfo_token'] = preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $in['ipinfo_token'] );
+		}
 		$out['expiry_days'] = max( 1, min( 3650, (int) ( $in['expiry_days'] ?? $d['expiry_days'] ) ) );
 		$out['log_enabled'] = empty( $in['log_enabled'] ) ? 0 : 1;
 

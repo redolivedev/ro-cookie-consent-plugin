@@ -3,7 +3,7 @@
  * Plugin Name:       Red Olive Cookie Opt-Out
  * Plugin URI:        https://redolive.com/
  * Description:        A handsome, on-brand cookie-consent bar with real script gating. Geo-aware: opt-in for EU/UK visitors, opt-out for US visitors (honors Global Privacy Control). Reusable across client sites with a settings page and an owner-selectable accent color.
- * Version:           1.8.0
+ * Version:           1.8.1
  * Requires at least: 5.6
  * Requires PHP:      7.2
  * Author:            Red Olive
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'ROCOO_VERSION', '1.8.0' );
+define( 'ROCOO_VERSION', '1.8.1' );
 define( 'ROCOO_FILE', __FILE__ );
 define( 'ROCOO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ROCOO_URL', plugin_dir_url( __FILE__ ) );
@@ -32,6 +32,7 @@ define( 'ROCOO_LOG_OPTION', 'rocoo_consent_log' );
 require_once ROCOO_DIR . 'includes/Settings.php';
 require_once ROCOO_DIR . 'includes/Modes.php';
 require_once ROCOO_DIR . 'includes/Geo.php';
+require_once ROCOO_DIR . 'includes/Ipinfo.php';
 require_once ROCOO_DIR . 'includes/Consent.php';
 require_once ROCOO_DIR . 'includes/Consent_Mode.php';
 require_once ROCOO_DIR . 'includes/Script_Gate.php';
@@ -64,6 +65,15 @@ function activate() {
 	}
 }
 register_activation_hook( __FILE__, __NAMESPACE__ . '\\activate' );
+
+/**
+ * On deactivation, stop the weekly IPinfo Lite refresh (the file stays until
+ * uninstall or the token is removed).
+ */
+function deactivate() {
+	wp_clear_scheduled_hook( Ipinfo::HOOK );
+}
+register_deactivation_hook( __FILE__, __NAMESPACE__ . '\\deactivate' );
 
 // Boot.
 add_action( 'plugins_loaded', function () {
