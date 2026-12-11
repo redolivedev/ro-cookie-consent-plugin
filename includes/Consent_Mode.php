@@ -94,7 +94,9 @@ class Consent_Mode {
 		echo '<script ' . $attrs . ">\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static attribute string.
 		echo "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}\n";
 		echo self::head_default_js( $cfg ) . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- static JS + wp_json_encode'd config.
-		echo "gtag('set','url_passthrough',true);\n";
+		if ( ! empty( $settings['url_passthrough'] ) ) {
+			echo "gtag('set','url_passthrough',true);\n";
+		}
 		echo "gtag('set','ads_data_redaction',true);\n";
 		echo "</script>\n";
 

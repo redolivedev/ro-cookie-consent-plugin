@@ -4,7 +4,7 @@ Tags: cookies, consent, gdpr, ccpa, privacy, opt-out, gpc
 Requires at least: 5.6
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 1.8.2
+Stable tag: 1.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -75,6 +75,9 @@ React to consent:
 Filters: `rocoo_country`, `rocoo_should_render`, `rocoo_gated_blocks`.
 
 == Changelog ==
+
+= 1.9.0 =
+* New: **URL passthrough** setting (Google Consent Mode card). Consent Mode's URL passthrough makes Google tags add a `_gl=` parameter to internal links while analytics consent is denied, so a cookieless visit still counts as one session. Untick it to keep that parameter out of the site's URLs; Google then records those page views separately. On by default, so existing sites don't change.
 
 = 1.8.2 =
 * Fix: on a visitor's first page (region lookup still running), opt-out visitors' first Google Analytics hit was sent without cookies. banner.js pushed a "denied" update before the lookup answered, and slow admin-ajax responses outlasted Google's 1.5 s wait. The head block now pushes the update itself as soon as the lookup answers (opt-out defaults, or denied so Google stops waiting), banner.js no longer pushes early, and the wait is 2.5 s (filter `rocoo_geo_wait_ms`).
