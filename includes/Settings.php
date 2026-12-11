@@ -69,6 +69,12 @@ class Settings {
 			// pings so Google can model the lost conversions/sessions.
 			'consent_mode'    => 'off', // off | advanced.
 
+			// Consent Mode URL passthrough. When 1 (the default), Google tags add a
+			// _gl= parameter to internal links while analytics consent is denied, so
+			// a cookieless visit is still stitched into one session. Some clients
+			// don't want the parameter in their URLs; 0 turns it off.
+			'url_passthrough' => 1,
+
 			// Proof-of-consent server log (off by default; cookie-only otherwise).
 			'log_enabled'     => 0,
 
@@ -232,6 +238,7 @@ class Settings {
 		$out['log_enabled'] = empty( $in['log_enabled'] ) ? 0 : 1;
 
 		$out['consent_mode'] = ( isset( $in['consent_mode'] ) && 'advanced' === $in['consent_mode'] ) ? 'advanced' : 'off';
+		$out['url_passthrough'] = empty( $in['url_passthrough'] ) ? 0 : 1;
 
 		$mode                     = $in['compliance_mode'] ?? Modes::DEFAULT_MODE;
 		$out['compliance_mode']   = in_array( $mode, Modes::keys(), true ) ? $mode : Modes::DEFAULT_MODE;

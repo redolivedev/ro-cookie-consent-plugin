@@ -654,6 +654,13 @@ class Admin {
 								<p class="description"><?php esc_html_e( 'When a visitor declines, the tags fall back to cookieless pings so Google can model the lost conversions and sessions instead of recording nothing. Off = hard-block Google tags until consent, with no modeling. This is applied only when Manual override is on; otherwise your protection level decides.', 'red-olive-cookie-opt-out' ); ?></p>
 							</td>
 						</tr>
+						<tr>
+							<th scope="row"><?php esc_html_e( 'URL passthrough', 'red-olive-cookie-opt-out' ); ?></th>
+							<td>
+								<label><input type="checkbox" name="rocoo[url_passthrough]" value="1" <?php checked( ! empty( $s['url_passthrough'] ), true ); ?> /> <?php esc_html_e( 'Pass Google identifiers in links when cookies are declined.', 'red-olive-cookie-opt-out' ); ?></label>
+								<p class="description"><?php esc_html_e( 'While a visitor has not allowed analytics, Google adds a _gl= parameter to internal links when they are clicked, so pages viewed in one visit still count as one session. Turn this off if the client does not want the parameter in their URLs; Google then records each of those page views separately. Applies only when Consent Mode is on, whatever the protection level.', 'red-olive-cookie-opt-out' ); ?></p>
+							</td>
+						</tr>
 					</table>
 					<div class="rocoo-catbox">
 						<h3><?php esc_html_e( 'Recommended settings to retain conversion tracking', 'red-olive-cookie-opt-out' ); ?></h3>
