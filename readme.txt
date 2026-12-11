@@ -4,7 +4,7 @@ Tags: cookies, consent, gdpr, ccpa, privacy, opt-out, gpc
 Requires at least: 5.6
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 1.7.0
+Stable tag: 1.7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,6 +73,10 @@ React to consent:
 Filters: `rocoo_country`, `rocoo_should_render`, `rocoo_gated_blocks`.
 
 == Changelog ==
+
+= 1.7.2 =
+* New: **URL passthrough** setting (Google Consent Mode card). Consent Mode's URL passthrough makes Google tags add a `_gl=` parameter to internal links while analytics consent is denied, so a cookieless visit still counts as one session. Untick it to keep that parameter out of the site's URLs; Google then records those page views separately. On by default, so existing sites don't change.
+* 1.7.1 shipped this change without its version bump (it reported itself as 1.7.0); 1.7.2 replaces it.
 
 = 1.7.0 =
 * New: **Re-open trigger** (Appearance tab) so visitors can change their choice
